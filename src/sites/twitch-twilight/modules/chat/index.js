@@ -2104,7 +2104,9 @@ export default class ChatHook extends Module {
 		inst._ffz_wrapped = true;
 
 		const t = this,
-			old_handle_join = inst.handleJoinRaid;
+			old_handle_join = inst.handleJoinRaid,
+			old_raid_now = inst.handleRaidNow,
+			old_raid_go = inst.handleRaidGo;
 
 		inst.handleJoinRaid = function(event, ...args) {
 			const raid_id = inst.props && inst.props.raid && inst.props.raid.id;
@@ -2114,7 +2116,50 @@ export default class ChatHook extends Module {
 			return old_handle_join.call(this, event, ...args);
 		}
 
+		// Pressing "Raid now" is choosing to go, like pressing Join.
+		if ( old_raid_now )
+			inst.handleRaidNow = function(...args) {
+				const raid_id = inst.props?.raid?.id;
+				if ( raid_id )
+					t.joined_raids.add(raid_id);
+
+				return old_raid_now.apply(this, args);
+			}
+
+		// Twitch always counts people who can manage a raid as joined, so
+		// leaving can't keep an editor behind. Skip the move to the target
+		// channel instead, and close the banner the way Twitch would.
+		if ( old_raid_go )
+			inst.handleRaidGo = function(...args) {
+				const raid = inst.props?.raid;
+				if ( raid && t.isRaidEditor(inst) && ! t.joined_raids.has(raid.id) && t.shouldSkipRaid(raid) ) {
+					t.log.info('Not following raid:', raid.id);
+					inst.props.onExpire?.(raid);
+					return;
+				}
+
+				return old_raid_go.apply(this, args);
+			}
+
+		// The banner was rendered with Twitch's handlers; hand it ours.
+		inst.forceUpdate();
 		this.noAutoRaids(inst);
+	}
+
+	isRaidEditor(inst) { // eslint-disable-line class-methods-use-this
+		const raid = inst.props?.raid,
+			user_id = inst.props?.user?.id;
+
+		// The broadcaster and the raid's creator still follow their own raid.
+		return !! raid && !! inst.canManageRaid && ! (user_id && (user_id === raid.creatorID || user_id === raid.sourceChannelID));
+	}
+
+	shouldSkipRaid(raid) {
+		if ( this.settings.get('channel.raids.no-autojoin') )
+			return true;
+
+		const blocked = this.settings.get('__filter:channel.raids.blocked-channels');
+		return !! blocked && ((raid.targetLogin && blocked.test(raid.targetLogin)) || (raid.targetDisplayName && blocked.test(raid.targetDisplayName)));
 	}
 
 	noAutoRaids(inst) {
@@ -2126,19 +2171,8 @@ export default class ChatHook extends Module {
 
 			if ( inst.props && inst.props.raid && ! inst.canManageRaid && inst.hasJoinedCurrentRaid ) {
 				const id = inst.props.raid.id;
-				if ( this.joined_raids.has(id) )
+				if ( this.joined_raids.has(id) || ! this.shouldSkipRaid(inst.props.raid) )
 					return;
-
-				let leave = this.settings.get('channel.raids.no-autojoin');
-
-				if ( ! leave ) {
-					const blocked = this.settings.get('__filter:channel.raids.blocked-channels');
-					if ( blocked && ((inst.props.raid.targetLogin && blocked.test(inst.props.raid.targetLogin)) || (inst.props.raid.targetDisplayName && blocked.test(inst.props.raid.targetDisplayName))) )
-						leave = true;
-
-					if ( ! leave )
-						return;
-				}
 
 				this.log.info('Automatically leaving raid:', id);
 				inst.handleLeaveRaid();

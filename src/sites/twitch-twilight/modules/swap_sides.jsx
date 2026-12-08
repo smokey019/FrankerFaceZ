@@ -7,6 +7,7 @@
 
 import Module from 'utilities/module';
 import {createElement} from 'utilities/dom';
+import {FORK_PATH} from 'utilities/fork';
 
 const STORAGE_KEY = 'ffz-flip-sidebars';
 
@@ -25,7 +26,7 @@ export default class SwapSides extends Module {
 		this.settings.add('layout.swap-sidebars-button', {
 			default: true,
 			ui: {
-				path: 'Appearance > Layout >> Side Navigation',
+				path: `${FORK_PATH} >> Layout`,
 				title: 'Add a button to the top of chat for swapping sidebars in the current tab.',
 				description: 'This swaps navigation and chat to the opposite sides of the window, like Swap Sidebars, but only for the current tab. Each tab remembers its own state for as long as it remains open.',
 				component: 'setting-check-box'

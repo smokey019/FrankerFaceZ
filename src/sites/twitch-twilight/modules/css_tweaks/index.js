@@ -7,6 +7,7 @@
 import Module from 'utilities/module';
 import {ManagedStyle} from 'utilities/dom';
 import {has} from 'utilities/object';
+import {FORK_PATH} from 'utilities/fork';
 import { getFontsList, useFont } from 'utilities/fonts';
 
 const STYLE_VALIDATOR = document.createElement('span');
@@ -434,7 +435,7 @@ export default class CSSTweaks extends Module {
 		this.settings.add('layout.hide-top-nav-event', {
 			default: false,
 			ui: {
-				path: 'Appearance > Layout >> Top Navigation',
+				path: `${FORK_PATH} >> Layout`,
 				title: 'Hide event promotion links.',
 				description: 'Twitch advertises timed events, such as Pokémon Worlds, as links in the top navigation. This hides every top navigation link pointing at an event directory, including ones for future events, so an event you actually follow would be hidden too.',
 				component: 'setting-check-box'
@@ -445,7 +446,7 @@ export default class CSSTweaks extends Module {
 		this.settings.add('layout.hide-sticky-footer', {
 			default: true,
 			ui: {
-				path: 'Appearance > Layout >> Footer',
+				path: `${FORK_PATH} >> Layout`,
 				title: 'Hide the sticky footer banner.',
 				description: 'Twitch uses the sticky footer at the bottom of the page for promotional banners, such as advertisements for Twitch Turbo or partner offers. This hides the entire footer, so any non-promotional notice Twitch places there would be hidden as well.',
 				component: 'setting-check-box'

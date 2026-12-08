@@ -1,6 +1,7 @@
 'use strict';
 
 import Module from 'utilities/module';
+import {FORK_PATH} from 'utilities/fork';
 import { durationForChat } from 'utilities/time';
 
 // ============================================================================
@@ -26,7 +27,7 @@ export default class ModNotices extends Module {
 		this.settings.add('chat.show-mod-notices', {
 			default: true,
 			ui: {
-				path: 'Chat > Filtering >> Moderation',
+				path: `${FORK_PATH} >> Moderation`,
 				title: 'Show timeout, ban, and delete notices when you are not a moderator.',
 				description: 'Twitch normally only shows moderation events to moderators. This adds a chat notice (such as "username has been timed out for 10m.") for everyone else. Moderators are skipped so the notice is not shown twice.',
 				component: 'setting-check-box'

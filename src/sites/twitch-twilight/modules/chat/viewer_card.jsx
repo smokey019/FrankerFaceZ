@@ -1,6 +1,7 @@
 'use strict';
 
 import Module from 'utilities/module';
+import {FORK_PATH} from 'utilities/fork';
 
 import SESSION_LOGS_CSS from './viewer-card-logs.scss?css_tweaks';
 
@@ -60,7 +61,7 @@ export default class ViewerCards extends Module {
 		this.settings.add('chat.viewer-cards.session-logs', {
 			default: true,
 			ui: {
-				path: 'Chat > Viewer Cards >> Session Logs',
+				path: `${FORK_PATH} >> Session Chat Logs`,
 				title: 'Show session chat logs.',
 				description: 'Add a collapsable list of a user\'s chat messages from the current session to their viewer card. Messages are stored locally only and are cleared when you refresh the page or switch channels, so you can review what a user said even without moderator access.',
 				component: 'setting-check-box'
@@ -70,7 +71,7 @@ export default class ViewerCards extends Module {
 		this.settings.add('chat.viewer-cards.session-logs.start-open', {
 			default: false,
 			ui: {
-				path: 'Chat > Viewer Cards >> Session Logs',
+				path: `${FORK_PATH} >> Session Chat Logs`,
 				title: 'Expand the session logs by default.',
 				component: 'setting-check-box'
 			}
@@ -79,7 +80,7 @@ export default class ViewerCards extends Module {
 		this.settings.add('chat.viewer-cards.session-logs.show-username', {
 			default: true,
 			ui: {
-				path: 'Chat > Viewer Cards >> Session Logs',
+				path: `${FORK_PATH} >> Session Chat Logs`,
 				title: 'Show the username and badges on each line, like chat.',
 				description: 'Displays the user\'s badges and their name (in their chat color) before each message, so the logs read like normal chat.',
 				component: 'setting-check-box'
@@ -89,7 +90,7 @@ export default class ViewerCards extends Module {
 		this.settings.add('chat.viewer-cards.session-logs.hide-if-mod', {
 			default: true,
 			ui: {
-				path: 'Chat > Viewer Cards >> Session Logs',
+				path: `${FORK_PATH} >> Session Chat Logs`,
 				title: 'Hide session logs when you are a moderator of the channel.',
 				description: 'Moderators already get Twitch\'s built-in mod logs in the viewer card, so the session logs are hidden to avoid duplication.',
 				component: 'setting-check-box'
@@ -99,7 +100,7 @@ export default class ViewerCards extends Module {
 		this.settings.add('chat.viewer-cards.tokenize-mod-logs', {
 			default: true,
 			ui: {
-				path: 'Chat > Viewer Cards >> Moderator Logs',
+				path: `${FORK_PATH} >> Moderation`,
 				title: 'Render all emotes in the built-in moderator chat logs.',
 				description: 'Twitch only renders its own emotes in the moderator viewer-card logs. This adds FFZ, BetterTTV, and 7TV emotes to those messages. (Only moderators see these logs.)',
 				component: 'setting-check-box'

@@ -6,7 +6,7 @@ declare global {
 export const EXTENSION = !!__extension__;
 
 /** Whether or not FrankerFaceZ was loaded from a development server. */
-export const DEBUG = localStorage.ffzDebugMode === 'true' && document.body.classList.contains('ffz-dev') && !EXTENSION;
+export const DEBUG = ! __extension__ && localStorage.ffzDebugMode === 'true' && document.body.classList.contains('ffz-dev');
 
 /** The base URL of the FrankerFaceZ CDN. */
 export const SERVER = DEBUG ? 'https://localhost:8000' : 'https://cdn2.frankerfacez.com';

@@ -227,7 +227,7 @@ export default class AddonManager extends Module<'addons'> {
 
 			// Do not attempt to load local add-ons if using the extension, as
 			// loading external code is against the policy of basically everyone.
-			(! EXTENSION && this.settings.get('addons.dev.server'))
+			(! __extension__ && this.settings.get('addons.dev.server'))
 				? fetchJSON(`https://localhost:8001/script/addons.json?_=${getBuster()}`)
 				: null
 		]);
@@ -578,10 +578,21 @@ export default class AddonManager extends Module<'addons'> {
 			return;
 		}
 
+		let src: string;
+
+		// Checking __extension__ directly (rather than EXTENSION) lets the
+		// bundler drop the other branch from extension builds, so the packed
+		// extension only ever contains the path that loads add-ons bundled
+		// inside the package. Remote and dev-server add-on URLs are never loaded.
+		if ( __extension__ )
+			src = `${SERVER_OR_EXT}/addons/${addon.id}/script.js?_=${addon.version || ''}`;
+		else
+			src = addon.src || `${addon.dev ? 'https://localhost:8001/script' : SERVER_OR_EXT}/addons/${addon.id}/script.js?_=${addon.dev ? getBuster() : (addon.version || getBuster(300))}`;
+
 		document.head.appendChild(createElement('script', {
 			id: `ffz-loaded-addon-${addon.id}`,
 			type: 'text/javascript',
-			src: addon.src || `${addon.dev ? 'https://localhost:8001/script' : SERVER_OR_EXT}/addons/${addon.id}/script.js?_=${addon.dev ? getBuster() : (addon.version || getBuster(300))}`,
+			src,
 			crossorigin: 'anonymous'
 		}));
 

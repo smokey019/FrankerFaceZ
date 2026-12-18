@@ -39,7 +39,7 @@ function formatTerms(data, flags) {
 
 //const CREATIVE_ID = 488191;
 
-const DIR_ROUTES = ['front-page', 'dir', 'dir-community', 'dir-community-index', 'dir-creative', 'dir-following', 'dir-game-index', 'dir-game-clips', 'dir-game-videos', 'dir-all', 'dir-category', 'user-videos', 'user-clips'];
+const DIR_ROUTES = ['front-page', 'dir', 'dir-community', 'dir-community-index', 'dir-creative', 'dir-following', 'dir-game-index', 'dir-game-clips', 'dir-game-videos', 'dir-all', 'dir-category', 'user-videos', 'user-clips', 'collection'];
 
 
 export default class Directory extends Module {
@@ -63,7 +63,9 @@ export default class Directory extends Module {
 		this.DirectoryCard = this.elemental.define(
 			'directory-card',
 			`article[data-a-target^="video-carousel-card-"],article[data-a-target^="followed-vod-"],article[data-a-target^="card-"],div[data-a-target^="video-tower-card-"] article,div[data-a-target^="clips-card-"] article,.shelf-card__impression-wrapper article,.tw-tower div article`,
-			DIR_ROUTES, null, 0, 0
+			DIR_ROUTES,
+			{childList: true, subtree: true},
+			0, 0
 		);
 
 		this.DirectoryExperimentCard = this.elemental.define(
@@ -74,6 +76,11 @@ export default class Directory extends Module {
 
 		this.DirectoryGameCard = this.elemental.define(
 			'directory-game-card', '.game-card[data-a-id]',
+			DIR_ROUTES, null, 0, 0
+		);
+
+		this.DirectoryPortraitClipCard = this.elemental.define(
+			'directory-portrait-clip-card', 'div[data-a-target="portrait-clip-grid"] [data-a-target^="portrait-clips-card-"]',
 			DIR_ROUTES, null, 0, 0
 		);
 
@@ -545,7 +552,11 @@ export default class Directory extends Module {
 		this.DirectoryExperimentCard.each(el => this.updateExpCard(el));
 
 		this.DirectoryCard.on('mount', this.updateCard, this);
-		this.DirectoryCard.on('mutate', this.updateCard, this);
+		this.DirectoryCard.on('mutate', el => {
+			const cont = el._ffz_top_right;
+			if ( cont && ! cont.isConnected )
+				this.updateCard(el);
+		}, this);
 		this.DirectoryCard.on('unmount', this.clearCard, this);
 		this.DirectoryCard.each(el => this.updateCard(el));
 
@@ -553,6 +564,11 @@ export default class Directory extends Module {
 		this.DirectoryGameCard.on('mutate', this.updateGameCard, this);
 		//this.DirectoryGameCard.on('unmount', this.clearGameCard, this);
 		this.DirectoryGameCard.each(el => this.updateGameCard(el));
+
+		this.DirectoryPortraitClipCard.on('mount', this.updatePortraitClipCard, this);
+		this.DirectoryPortraitClipCard.on('mutate', this.updatePortraitClipCard, this);
+		this.DirectoryPortraitClipCard.on('unmount', this.clearCard, this);
+		this.DirectoryPortraitClipCard.each(el => this.updatePortraitClipCard(el));
 
 		this.DirectorySorter.on('mount', this.updateSorting, this);
 		this.DirectorySorter.each(el => this.updateSorting(el));
@@ -665,6 +681,7 @@ export default class Directory extends Module {
 		this.DirectoryCard.each(el => this.updateCard(el));
 		this.DirectoryExperimentCard.each(el => this.updateExpCard(el));
 		this.DirectoryGameCard.each(el => this.updateGameCard(el));
+		this.DirectoryPortraitClipCard.each(el => this.updatePortraitClipCard(el));
 		this.DirectoryShelf.forceUpdate();
 
 		this.emit(':update-cards');
@@ -674,7 +691,7 @@ export default class Directory extends Module {
 		this.clearUptime(el);
 		this.clearFlags(el);
 
-		const cont = this._getTopRightContainer(el, for_exp);
+		const cont = this._getTopRightContainer(el, false, for_exp);
 		if ( cont )
 			cont.remove();
 
@@ -703,6 +720,24 @@ export default class Directory extends Module {
 			item = props.item;
 
 		return this._updateCard(el, true, item, props.tracking);
+	}
+
+	updatePortraitClipCard(el) {
+		const parent = this.fine.searchParentNode(el, n => n.memoizedProps?.clip?.slug);
+		if ( ! parent )
+			return;
+
+		const clip = parent.memoizedProps.clip;
+
+		return this._updateCard(el, false, {
+			type: 'clips',
+			slug: clip.slug,
+			title: clip.title,
+			categoryName: clip.game?.name,
+			channelID: clip.broadcaster?.id,
+			channelLogin: clip.broadcaster?.login,
+			viewCount: clip.viewCount
+		}, parent.memoizedProps.tracking);
 	}
 
 	_updateCard(el, for_exp, item, tracking) {
@@ -895,7 +930,13 @@ export default class Directory extends Module {
 
 
 	_getTopRightContainer(el, should_create = true, for_exp = false) {
-		let cont = el._ffz_top_right ?? el.querySelector('.ffz-top-right');
+		let cont = el._ffz_top_right;
+		if ( cont && ! el.contains(cont) )
+			cont = el._ffz_top_right = null;
+
+		if ( ! cont )
+			cont = el.querySelector('.ffz-top-right');
+
 		if ( cont || ! should_create )
 			return cont;
 

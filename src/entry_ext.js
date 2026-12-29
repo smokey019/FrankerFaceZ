@@ -7,12 +7,43 @@
 	if ( ! document.body || ! /^https?:$/.test(location.protocol) )
 		return;
 
+	const browser = globalThis.browser ?? globalThis.chrome;
+
+	// Add-ons ship inside the extension package (web/addons/). The page asks
+	// for one by id and it is loaded here, where runtime.getURL() guarantees
+	// the script comes from the package and never from a remote server. This
+	// is registered before the checks below so that a re-injected copy of this
+	// script takes over from one orphaned by an extension update.
+	window.addEventListener('message', evt => {
+		const id = evt.source === window && evt.data?.ffz_load_addon;
+		if ( typeof id !== 'string' || ! /^[a-z0-9][a-z0-9_-]*$/i.test(id) )
+			return;
+
+		const el_id = `ffz-loaded-addon-${id}`;
+		if ( document.getElementById(el_id) )
+			return;
+
+		let url;
+		try {
+			url = browser.runtime.getURL(`web/addons/${id}/script.js`);
+		} catch(err) {
+			// This copy was orphaned by an extension update.
+			return;
+		}
+
+		const addon_script = document.createElement('script');
+		addon_script.id = el_id;
+		addon_script.crossOrigin = 'anonymous';
+		addon_script.src = url;
+		addon_script.addEventListener('error', () => addon_script.remove());
+		document.head.appendChild(addon_script);
+	});
+
 	// The service worker re-injects this script into tabs the browser missed,
 	// so it can run twice. Stay quiet if the extension already handled this page.
 	if ( document.body.dataset.ffzSource === 'extension' )
 		return;
 
-	const browser = globalThis.browser ?? globalThis.chrome;
 	const is_firefox = (typeof browser === 'object' && browser.runtime.getURL('').startsWith('moz'));
 
 	if (

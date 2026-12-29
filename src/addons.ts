@@ -578,23 +578,20 @@ export default class AddonManager extends Module<'addons'> {
 			return;
 		}
 
-		let src: string;
-
 		// Checking __extension__ directly (rather than EXTENSION) lets the
-		// bundler drop the other branch from extension builds, so the packed
-		// extension only ever contains the path that loads add-ons bundled
-		// inside the package. Remote and dev-server add-on URLs are never loaded.
+		// bundler drop the other branch from extension builds. The packed
+		// extension never builds a script URL here: it asks the content script
+		// (entry_ext.js) to load the add-on, which resolves it with
+		// runtime.getURL() and so can only ever load files inside the package.
 		if ( __extension__ )
-			src = `${SERVER_OR_EXT}/addons/${addon.id}/script.js?_=${addon.version || ''}`;
+			window.postMessage({ffz_load_addon: addon.id}, window.location.origin);
 		else
-			src = addon.src || `${addon.dev ? 'https://localhost:8001/script' : SERVER_OR_EXT}/addons/${addon.id}/script.js?_=${addon.dev ? getBuster() : (addon.version || getBuster(300))}`;
-
-		document.head.appendChild(createElement('script', {
-			id: `ffz-loaded-addon-${addon.id}`,
-			type: 'text/javascript',
-			src,
-			crossorigin: 'anonymous'
-		}));
+			document.head.appendChild(createElement('script', {
+				id: `ffz-loaded-addon-${addon.id}`,
+				type: 'text/javascript',
+				src: addon.src || `${addon.dev ? 'https://localhost:8001/script' : SERVER_OR_EXT}/addons/${addon.id}/script.js?_=${addon.dev ? getBuster() : (addon.version || getBuster(300))}`,
+				crossorigin: 'anonymous'
+			}));
 
 		// Error if this takes more than 60 seconds.
 		await timeout(this.waitFor(`addon.${id}:registered` as any), 60000);

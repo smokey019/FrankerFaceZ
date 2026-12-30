@@ -157,6 +157,39 @@ function assetNames(source) {
 	return [...source.matchAll(/\.p\+"([^"]+)"/g)].map(m => m[1]);
 }
 
+/**
+ * Replaces the webpack runtime's script loader (`.l`) with a stub that reports
+ * the chunk as missing. Every lazy chunk is inlined into the add-on's script
+ * (see bundleAddon), so the loader is never needed, and leaving it in would
+ * mean the package contains code able to load a script from a URL.
+ */
+function stubScriptLoader(source) {
+	const match = /([A-Za-z_$][\w$]*)\.l=\(([\w$,]*)\)=>\{/.exec(source);
+	if ( ! match )
+		return source;
+
+	let i = match.index + match[0].length, depth = 1, quote = null;
+	for(; i < source.length && depth > 0; i++) {
+		const c = source[i];
+		if ( quote ) {
+			if ( c === '\x5c' )
+				i++;
+			else if ( c === quote )
+				quote = null;
+		} else if ( c === '"' || c === "'" || c === '`' )
+			quote = c;
+		else if ( c === '{' )
+			depth++;
+		else if ( c === '}' )
+			depth--;
+	}
+
+	if ( depth !== 0 )
+		throw new Error('could not find the end of the script loader');
+
+	return `${source.slice(0, match.index)}${match[1]}.l=(t,r)=>{r&&r({type:"missing",target:{src:t}})}${source.slice(i)}`;
+}
+
 async function bundleAddon(addon) {
 	const id = addon.id;
 	if ( typeof id !== 'string' || ! ID_RE.test(id) )
@@ -164,7 +197,9 @@ async function bundleAddon(addon) {
 
 	const main = await (await get(`${CDN}/script/addons/${id}/script.js`)).text();
 	const seen = new Set;
+	const chunks = new Set(chunkNames(main).filter(name => name.endsWith('.js')));
 	const queue = [...chunkNames(main), ...assetNames(main)];
+	const inlined = [];
 
 	if ( ! /FrankerFaceZ/.test(main) )
 		throw new Error('does not look like an add-on script');
@@ -176,12 +211,29 @@ async function bundleAddon(addon) {
 
 		seen.add(name);
 		const body = Buffer.from(await (await get(`${CDN}/static/addons/${name}`)).arrayBuffer());
-		write(name, body);
+
+		// Lazy JS chunks go into script.js itself, ahead of the webpack
+		// runtime. They only register modules on the shared chunk array, so
+		// the runtime finds them already installed and never loads a script.
+		if ( chunks.has(name) )
+			inlined.push(body.toString('utf8'));
+		else
+			write(name, body);
+
 		if ( name.endsWith('.js') )
 			queue.push(...assetNames(body.toString('utf8')));
 	}
 
-	write(`${id}/script.js`, main.replace(PUBLIC_PATH, EXT_PUBLIC_PATH));
+	const script = [
+		...inlined,
+		stubScriptLoader(main.replace(PUBLIC_PATH, EXT_PUBLIC_PATH))
+	].join('\n;\n');
+
+	// Nothing in the packaged add-on may be able to load or evaluate code.
+	if ( /createElement\(\s*["'`]script["'`]\s*\)|\bimportScripts\(|\beval\(|new Function\(/.test(script) )
+		throw new Error('can still load or evaluate scripts after rewriting');
+
+	write(`${id}/script.js`, script);
 
 	if ( /static\/addons\/[^"'`]*\.(?:js|css|json)\b/.test(main.replace(PUBLIC_PATH, '')) )
 		console.warn(`  ${id}: still loads files from ${CDN}/static/addons/ after rewriting`);

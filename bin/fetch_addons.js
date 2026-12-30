@@ -190,13 +190,22 @@ function stubScriptLoader(source) {
 	return `${source.slice(0, match.index)}${match[1]}.l=(t,r)=>{r&&r({type:"missing",target:{src:t}})}${source.slice(i)}`;
 }
 
+// The only kinds of file an add-on may add to the package besides its script.
+const ASSET_RE = /\.(?:css|json|png|jpe?g|gif|webp|avif|woff2?|ttf|mp3|ogg|wav)$/i;
+
 // Nothing in a packaged add-on may be able to load or evaluate code. This is a
 // build gate on third-party code, not a sandbox: it refuses the ways webpack
 // output and ordinary add-on code would do it.
-const FORBIDDEN = /createElement(?:NS)?\([^)]*["'`]script["'`]\s*\)|\bimportScripts\s*\(|\beval\s*\(|\bnew\s+Function\b|\bimport\s*\(/i;
+const FORBIDDEN = [
+	/createElement(?:NS)?\([^)]*["'`]script["'`]/i,
+	/\bimportScripts\b/,
+	/\beval\b/,
+	/\bFunction\s*\(/,
+	/\bimport\s*\(/
+];
 
 function checkCode(name, source) {
-	if ( FORBIDDEN.test(source) )
+	if ( FORBIDDEN.some(re => re.test(source)) )
 		throw new Error(`${name} can load or evaluate scripts`);
 }
 
@@ -233,8 +242,11 @@ async function bundleAddon(addon) {
 			// other script it ships is held to the same rule as script.js.
 			if ( /(?:^|\/)script\.js$/i.test(name) )
 				throw new Error(`asset would overwrite an entry script: ${name}`);
-			if ( /\.[cm]?js$/i.test(name) )
-				checkCode(name, body.toString('utf8'));
+			// Everything under web/ is web accessible, so only data and
+			// styling may be packaged: no documents, and no script that is
+			// not a chunk inlined above.
+			if ( ! ASSET_RE.test(name) )
+				throw new Error(`asset type is not allowed: ${name}`);
 			pending.push([name, body]);
 		}
 

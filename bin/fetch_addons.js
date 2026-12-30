@@ -190,6 +190,16 @@ function stubScriptLoader(source) {
 	return `${source.slice(0, match.index)}${match[1]}.l=(t,r)=>{r&&r({type:"missing",target:{src:t}})}${source.slice(i)}`;
 }
 
+// Nothing in a packaged add-on may be able to load or evaluate code. This is a
+// build gate on third-party code, not a sandbox: it refuses the ways webpack
+// output and ordinary add-on code would do it.
+const FORBIDDEN = /createElement(?:NS)?\([^)]*["'`]script["'`]\s*\)|\bimportScripts\s*\(|\beval\s*\(|\bnew\s+Function\b|\bimport\s*\(/i;
+
+function checkCode(name, source) {
+	if ( FORBIDDEN.test(source) )
+		throw new Error(`${name} can load or evaluate scripts`);
+}
+
 async function bundleAddon(addon) {
 	const id = addon.id;
 	if ( typeof id !== 'string' || ! ID_RE.test(id) )
@@ -200,6 +210,7 @@ async function bundleAddon(addon) {
 	const chunks = new Set(chunkNames(main).filter(name => name.endsWith('.js')));
 	const queue = [...chunkNames(main), ...assetNames(main)];
 	const inlined = [];
+	const pending = [];
 
 	if ( ! /FrankerFaceZ/.test(main) )
 		throw new Error('does not look like an add-on script');
@@ -217,21 +228,31 @@ async function bundleAddon(addon) {
 		// the runtime finds them already installed and never loads a script.
 		if ( chunks.has(name) )
 			inlined.push(body.toString('utf8'));
-		else
-			write(name, body);
+		else {
+			// An asset must never replace an add-on's entry script, and any
+			// other script it ships is held to the same rule as script.js.
+			if ( /(?:^|\/)script\.js$/i.test(name) )
+				throw new Error(`asset would overwrite an entry script: ${name}`);
+			if ( /\.[cm]?js$/i.test(name) )
+				checkCode(name, body.toString('utf8'));
+			pending.push([name, body]);
+		}
 
 		if ( name.endsWith('.js') )
 			queue.push(...assetNames(body.toString('utf8')));
 	}
 
-	const script = [
-		...inlined,
-		stubScriptLoader(main.replace(PUBLIC_PATH, EXT_PUBLIC_PATH))
-	].join('\n;\n');
+	const stubbed = stubScriptLoader(main.replace(PUBLIC_PATH, EXT_PUBLIC_PATH));
+	if ( inlined.length && stubbed === main.replace(PUBLIC_PATH, EXT_PUBLIC_PATH) )
+		throw new Error('has lazy chunks but no script loader was found to remove');
 
-	// Nothing in the packaged add-on may be able to load or evaluate code.
-	if ( /createElement\(\s*["'`]script["'`]\s*\)|\bimportScripts\(|\beval\(|new Function\(/.test(script) )
-		throw new Error('can still load or evaluate scripts after rewriting');
+	const script = [...inlined, stubbed].join('\n;\n');
+	checkCode('script.js', script);
+
+	// Only write once everything has passed, so a refused add-on leaves
+	// nothing behind in the package.
+	for(const [name, body] of pending)
+		write(name, body);
 
 	write(`${id}/script.js`, script);
 

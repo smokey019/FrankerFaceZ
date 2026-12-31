@@ -678,6 +678,15 @@ export default class ChatLine extends Module {
 			this.updateLines();
 		});
 
+		// Add-on emote sets (7TV, BetterTTV and so on) often finish loading
+		// after chat has already rendered its first lines, including the
+		// recent messages Twitch shows when you open a chat. Those lines were
+		// tokenized without the set and would stay plain text forever, so
+		// tokenize the lines again whenever a set chat is using shows up.
+		this.on('chat.emotes:loaded', this.onEmoteSetLoaded, this);
+		this.on('chat.emotes:update-default-sets', this.scheduleEmoteUpdate, this);
+		this.on('chat.emotes:update-room-sets', this.scheduleEmoteUpdate, this);
+
 		for(const setting of RERENDER_SETTINGS)
 			this.chat.context.on(`changed:${setting}`, this.rerenderLines, this);
 
@@ -1958,6 +1967,35 @@ other {# messages were deleted by a moderator.}
 		}
 	}
 
+
+	onEmoteSetLoaded(set_id) {
+		const emotes = this.chat.emotes;
+		set_id = `${set_id}`;
+
+		// Personal and other per-user sets load constantly in a busy chat.
+		// Only sets that apply to everyone in a room are worth a full pass.
+		let used = emotes.default_sets.includes(set_id);
+		if ( ! used )
+			for(const room of this.chat.iterateRooms())
+				if ( room?.emote_sets?.includes(set_id) ) {
+					used = true;
+					break;
+				}
+
+		if ( used )
+			this.scheduleEmoteUpdate();
+	}
+
+	scheduleEmoteUpdate() {
+		if ( this._emote_update_timer || ! this.chat.context.get('chat.update-when-loaded') )
+			return;
+
+		// Sets tend to arrive in bursts, so wait for them to settle.
+		this._emote_update_timer = setTimeout(() => {
+			this._emote_update_timer = null;
+			this.updateLineTokens();
+		}, 500);
+	}
 
 	maybeUpdateLines() {
 		if ( this.chat.context.get('chat.rich.all-links') )
